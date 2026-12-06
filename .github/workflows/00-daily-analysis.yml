@@ -1,9 +1,10 @@
 name: 每日股票分析
 
 on:
-  # 定时触发 - 每天北京时间 18:00 (UTC 10:00)
+  # 定时触发 - A股每个交易日提醒两次（北京时间 08:50 开盘前 + 14:20 收盘前半小时左右）
   schedule:
-    - cron: '0 10 * * 1-5'     # 周一到周五，UTC 10:00 = 北京时间 18:00
+    - cron: '50 0 * * 1-5'     # 周一到周五，UTC 00:50 = 北京时间 08:50（开盘前）
+    - cron: '20 6 * * 1-5'     # 周一到周五，UTC 06:20 = 北京时间 14:20（收盘前约半小时）
   
   # 手动触发
   workflow_dispatch:
@@ -457,7 +458,7 @@ jobs:
           # 避免直接写入 STOCK_LIST，保留同名 Environment variables 的 runner 环境值。
           STOCK_LIST_CONFIG: ${{ vars.STOCK_LIST || secrets.STOCK_LIST }}
           MARKET_REVIEW_REGION: ${{ vars.MARKET_REVIEW_REGION || secrets.MARKET_REVIEW_REGION || 'cn' }}
-          MARKET_REVIEW_COLOR_SCHEME: ${{ vars.MARKET_REVIEW_COLOR_SCHEME || secrets.MARKET_REVIEW_COLOR_SCHEME || 'green_up' }}
+          MARKET_REVIEW_COLOR_SCHEME: ${{ vars.MARKET_REVIEW_COLOR_SCHEME || secrets.MARKET_REVIEW_COLOR_SCHEME || 'red_up' }}
           
           # ==========================================
           # 运行配置 ⬅️ 新增！
@@ -487,10 +488,17 @@ jobs:
           # 解析自选股配置：
           # 1. Repository/Environment secrets 或 Repository variables（STOCK_LIST_CONFIG）
           # 2. 同名 Environment variables 注入的 runner 环境变量（STOCK_LIST）
-          # 3. 最小默认值
+          # 3. 仓库内 watchlist.txt（推荐：在本地修改后直接 git push 即可同步）
+          # 4. 最小默认值
           if [ -n "${STOCK_LIST_CONFIG:-}" ]; then
             export STOCK_LIST="$STOCK_LIST_CONFIG"
-          elif [ -z "${STOCK_LIST:-}" ]; then
+          elif [ -z "${STOCK_LIST:-}" ] && [ -f "watchlist.txt" ]; then
+            PARSED_WATCHLIST=$(python3 -c "import re; lines=open('watchlist.txt', encoding='utf-8').read().splitlines(); codes=[]; [codes.append(t) for l in lines for t in re.split(r'[\s,;，；]+', l.split('#',1)[0].strip()) if t and t not in codes]; print(','.join(codes))")
+            if [ -n "$PARSED_WATCHLIST" ]; then
+              export STOCK_LIST="$PARSED_WATCHLIST"
+            fi
+          fi
+          if [ -z "${STOCK_LIST:-}" ]; then
             export STOCK_LIST="600519"
           fi
 
